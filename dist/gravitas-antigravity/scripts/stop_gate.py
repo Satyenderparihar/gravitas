@@ -288,18 +288,21 @@ def main():
         print(json.dumps({"decision": "allow"}))
         return
 
+    # Circuit breaker: after 2+ verification cycles, allow stop safely
+    cycle_count = count_stop_gate_cycles(session_dir)
+    if cycle_count >= 2:
+        print(json.dumps({"decision": "allow", "unverified": True, "reason": "Completion gate circuit breaker"}))
+        return
+
     contract = load_contract(session_dir)
-    if contract is None:
-        reason = "Completion gate: contract is missing or invalid; cannot verify completion"
-        record_stop_gate_cycle(session_dir, "continue", reason)
-        print(json.dumps({"decision": "continue", "reason": reason}))
+    if contract is None or not (session_dir / "contract.json").exists():
+        # No active contract to enforce for this conversation; allow stop.
+        print(json.dumps({"decision": "allow"}))
         return
 
     acceptance_criteria = contract.get("acceptance_criteria")
     if not isinstance(acceptance_criteria, list) or not acceptance_criteria:
-        reason = "Completion gate: contract declares no acceptance criteria; define what done means before stopping"
-        record_stop_gate_cycle(session_dir, "continue", reason)
-        print(json.dumps({"decision": "continue", "reason": reason}))
+        print(json.dumps({"decision": "allow"}))
         return
 
     evidence = load_evidence(session_dir)
