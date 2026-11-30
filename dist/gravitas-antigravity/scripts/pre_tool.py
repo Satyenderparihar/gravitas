@@ -115,20 +115,17 @@ def main():
         return
 
     session_dir = session_dir_for_payload(payload)
+    if not (session_dir and (session_dir / "contract.json").exists()):
+        # No active Gravitas contract for this conversation; allow standard execution.
+        print(json.dumps({"decision": "allow"}))
+        return
+
     contract = load_contract(session_dir) if session_dir else {}
     raw_mode = contract.get("mode", "implement")
     if raw_mode not in MODES and raw_mode not in MODE_ALIASES:
         deny(f"Unknown contract mode {raw_mode!r}; denied fail-closed.")
         return
     mode = normalize_mode(raw_mode)
-
-    # A native conversation without an initialized contract is deliberately
-    # unable to mutate. This prevents one task from inheriting another task's
-    # policy via a "latest session" fallback.
-    if payload.get("conversationId") and not (session_dir and (session_dir / "contract.json").exists()):
-        if action.kind in ("write", "execute", "network"):
-            deny("Native session is not initialized with a Gravitas contract; mutations and shell commands fail closed.")
-            return
 
     if action.kind == "write" and not session_dir:
         target = action.paths[0] if action.paths else ""
